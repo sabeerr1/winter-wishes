@@ -151,11 +151,13 @@ $('rotate').onclick=()=>{angle+=Math.PI/6;draw()};$('speed').oninput=e=>speed=Nu
 function setSubjectSize(v){subjectZoom=Number(v)/100;$('subjectSize').value=v;$('subjectValue').textContent=v+'%';layoutScene()}
 function setPanelSize(v){panelZoom=Number(v)/100;$('panelSize').value=v;$('panelValue').textContent=v+'%';document.documentElement.style.setProperty('--panel-scale',panelZoom);fitControls()}
 $('subjectSize').oninput=e=>setSubjectSize(e.target.value);$('panelSize').oninput=e=>setPanelSize(e.target.value);$('resetSize').onclick=()=>{setSubjectSize(100);setPanelSize(100)};
+let memoryOpenedAt=0,memoryPointerStarted=false,backdropPressed=false;
 function showMemory(id){const o=ornaments[id],p=photos[id],dialog=$('memoryDialog');activeMemory=id;
+ if(dialog.hidden){memoryOpenedAt=performance.now();memoryPointerStarted=false;backdropPressed=false;dialog.hidden=false}
 $('memoryTitle').textContent=animalNames[o.kind]+' · 星愿 '+String(id+1).padStart(2,'0');
 $('memoryWish').textContent=wishes[id%wishes.length];
 $('memoryIndex').textContent=String(id+1).padStart(2,'0')+' / '+ORNAMENT_COUNT;
-const portrait=$('animalPortrait'),g=portrait.getContext('2d');g.clearRect(0,0,portrait.width,portrait.height);g.save();g.translate(portrait.width/2,portrait.height*.53);g.scale(7.1,7.1);paintAnimal(g,o.kind,true,!!p);g.restore();portrait.setAttribute('aria-label',animalNames[o.kind]+' 放大挂饰');
+const portrait=$('animalPortrait');try{const g=portrait.getContext('2d');if(g){g.clearRect(0,0,portrait.width,portrait.height);g.save();g.translate(portrait.width/2,portrait.height*.53);g.scale(7.1,7.1);paintAnimal(g,o.kind,true,!!p);g.restore()}}catch(err){console.warn('Animal portrait rendering failed',err)}portrait.setAttribute('aria-label',animalNames[o.kind]+' 放大挂饰');
  const image=$('memoryPhoto'),empty=$('memoryEmpty'),direct=$('memoryDirect');
  image.onload=null;image.onerror=null;image.hidden=true;empty.hidden=false;direct.hidden=!p;image.removeAttribute('src');
  if(p){empty.textContent='正在加载照片…';direct.href=p.url;image.alt='星愿 '+(id+1)+' 的照片';image.onload=()=>{if(activeMemory===id){image.hidden=false;empty.hidden=true}};image.onerror=()=>{if(activeMemory===id){image.hidden=true;empty.hidden=false;empty.textContent='照片加载失败，请点击下方打开原图，或稍后重试。'}};image.src=p.url;if(image.complete&&image.naturalWidth>0){image.hidden=false;empty.hidden=true}}
@@ -164,9 +166,13 @@ dialog.hidden=false;
 for(let el of [portrait,$('memoryFrame')]){el.style.animation='none';void el.offsetWidth;el.style.animation=''}
 }
 function navigateMemory(offset){const id=(activeMemory+offset+ORNAMENT_COUNT)%ORNAMENT_COUNT;let h=hits.find(v=>v.id===id);collect(id,h?h.x:cx,h?h.y:cy)}
-function closeMemory(){$('memoryDialog').hidden=true;activeMemory=-1;draw()}
+function closeMemory(){$('memoryDialog').hidden=true;activeMemory=-1;memoryPointerStarted=false;backdropPressed=false;draw()}
 $('memoryClose').onclick=closeMemory;
-$('memoryDialog').addEventListener('click',e=>{if(e.target===$('memoryDialog'))closeMemory()});
+const memoryOverlay=$('memoryDialog');
+// A touch that opened the overlay must never also close it or activate a photo control.
+memoryOverlay.addEventListener('pointerdown',e=>{memoryPointerStarted=true;backdropPressed=e.target===memoryOverlay});
+memoryOverlay.addEventListener('pointercancel',()=>{memoryPointerStarted=false;backdropPressed=false});
+memoryOverlay.addEventListener('click',e=>{if(!memoryPointerStarted&&performance.now()-memoryOpenedAt<500){e.preventDefault();e.stopImmediatePropagation();return}if(e.target===memoryOverlay&&backdropPressed)closeMemory();memoryPointerStarted=false;backdropPressed=false},true);
 $('memoryPrev').onclick=()=>navigateMemory(-1);$('memoryNext').onclick=()=>navigateMemory(1);
 $('clean').onclick=()=>{document.body.classList.toggle('clean');$('clean').textContent=document.body.classList.contains('clean')?'显示菜单':'沉浸模式';resize()};
 $('snapshot').onclick=()=>{let out=document.createElement('canvas');out.width=canvas.width;out.height=canvas.height;let ctx=out.getContext('2d');ctx.drawImage(canvas,0,0);let ratio=out.width/W;ctx.scale(ratio,ratio);ctx.textAlign='center';ctx.fillStyle='#ffe6b7';ctx.font='36px Georgia, Microsoft YaHei';ctx.fillText($('title').textContent,W/2,H*.08);ctx.font='15px Microsoft YaHei';ctx.fillText($('greeting').textContent,W/2,H*.12);let a=document.createElement('a');a.download='Winter-Wishes.png';a.href=out.toDataURL('image/png');a.click();toast('画面已生成')};
